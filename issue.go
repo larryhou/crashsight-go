@@ -183,20 +183,24 @@ func (c *Client) UpdateIssueStatus(ctx context.Context, p UpdateIssueStatusParam
 // AddIssueNote 为问题添加备注。
 //
 // 对应接口: POST /uniform/openapi/addIssueNote
+//
+// 注意: 该接口要求在 query string 中携带 requestAppIdList=<appId>，
+// 否则服务端鉴权层会返回 HTTP 401 "requestAppIdList is empty"。
 func (c *Client) AddIssueNote(ctx context.Context, p AddIssueNoteParams) error {
 	uid := strDefault(p.OperatorUserID, c.userID)
 	now := time.Now().Format("2006-01-02 15:04:05")
 	body := map[string]any{
-		"appId":      c.appID,
-		"platformId": int(c.platform),
+		"appId":       c.appID,
+		"platformId":  int(c.platform),
 		"issueStatus": 3,
-		"issueIds":   p.IssueID,
-		"note":       p.Note,
-		"createTime": now,
-		"userId":     uid,
-		"newUserId":  uid,
+		"issueIds":    p.IssueID,
+		"note":        p.Note,
+		"createTime":  now,
+		"userId":      uid,
+		"newUserId":   uid,
 	}
-	return c.post(ctx, apiPathPrefix+"/addIssueNote", body, nil)
+	query := url.Values{"requestAppIdList": {c.appID}}
+	return c.postWithQuery(ctx, apiPathPrefix+"/addIssueNote", query, body, nil)
 }
 
 // AddIssueTag 为问题设置标签。

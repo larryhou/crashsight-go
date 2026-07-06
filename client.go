@@ -151,12 +151,17 @@ func (c *Client) buildURL(path string, extra url.Values) string {
 
 // post 发送 JSON POST 请求，将响应解包后反序列化到 out。
 func (c *Client) post(ctx context.Context, path string, body any, out any) error {
+	return c.postWithQuery(ctx, path, nil, body, out)
+}
+
+// postWithQuery 发送 JSON POST 请求，支持在 query string 中附加额外参数。
+func (c *Client) postWithQuery(ctx context.Context, path string, query url.Values, body any, out any) error {
 	data, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("crashsight: marshal request: %w", err)
 	}
 
-	rawURL := c.buildURL(path, nil)
+	rawURL := c.buildURL(path, query)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, rawURL, bytes.NewReader(data))
 	if err != nil {
 		return fmt.Errorf("crashsight: build request: %w", err)
@@ -360,6 +365,51 @@ func (c *Client) handleResponse(req *http.Request, resp *http.Response, out any)
 		}
 	}
 	return nil
+}
+
+// postRaw 发送 JSON POST 请求，不附加 HMAC 鉴权参数（适用于 /api/user/* 等 Cookie 鉴权接口）。
+// fsn 为请求追踪 ID，传空字符串时自动生成。
+func (c *Client) postRaw(ctx context.Context, rawURL string, body any, out any) error {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("crashsight: marshal request: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, rawURL, bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("crashsight: build request: %w", err)
+	}
+	req.Header.Set(headerContentType, mimeJSON)
+	req.Header.Set(headerAcceptEnc, "*")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return &TransportError{Cause: err}
+	}
+	defer resp.Body.Close()
+
+	return c.handleResponse(req, resp, out)
+}
+
+// getRaw 发送 GET 请求到任意 URL，不附加 HMAC 鉴权参数（适用于跨域名接口）。
+// query 为额外的查询参数，传 nil 则不附加。
+func (c *Client) getRaw(ctx context.Context, rawURL string, query url.Values, out any) error {
+	if len(query) > 0 {
+		rawURL = rawURL + "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return fmt.Errorf("crashsight: build request: %w", err)
+	}
+	req.Header.Set(headerAcceptEnc, "*")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return &TransportError{Cause: err}
+	}
+	defer resp.Body.Close()
+
+	return c.handleResponse(req, resp, out)
 }
 
 // strDefault 若 s 为空则返回 def。
