@@ -211,15 +211,31 @@ func (c *Client) handleResponse(req *http.Request, resp *http.Response, out any)
 	switch resp.StatusCode {
 	case http.StatusUnauthorized:
 		body, _ := io.ReadAll(resp.Body)
-		// 尝试从 JSON body 中提取 traceId
+		// 尝试将 JSON body 解析为 APIError（服务端鉴权层有时返回带 code/message/errorCode 的 JSON）
 		var raw map[string]json.RawMessage
 		if json.Unmarshal(body, &raw) == nil {
-			var traceID string
+			var msg, errorCode, traceID string
+			if v, ok := raw["message"]; ok {
+				_ = json.Unmarshal(v, &msg)
+			}
+			if v, ok := raw["errorCode"]; ok {
+				_ = json.Unmarshal(v, &errorCode)
+			}
 			if v, ok := raw["traceId"]; ok {
 				_ = json.Unmarshal(v, &traceID)
 			}
-			if traceID != "" {
-				return &AuthError{Message: string(body), TraceID: traceID}
+			var code int
+			if v, ok := raw["code"]; ok {
+				_ = json.Unmarshal(v, &code)
+			}
+			if msg != "" || errorCode != "" {
+				return &APIError{
+					Message:    msg,
+					StatusCode: code,
+					ErrorCode:  errorCode,
+					TraceID:    traceID,
+					Raw:        json.RawMessage(body),
+				}
 			}
 		}
 		return &AuthError{Message: string(body)}
