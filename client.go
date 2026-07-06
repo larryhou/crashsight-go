@@ -211,6 +211,17 @@ func (c *Client) handleResponse(req *http.Request, resp *http.Response, out any)
 	switch resp.StatusCode {
 	case http.StatusUnauthorized:
 		body, _ := io.ReadAll(resp.Body)
+		// 尝试从 JSON body 中提取 traceId
+		var raw map[string]json.RawMessage
+		if json.Unmarshal(body, &raw) == nil {
+			var traceID string
+			if v, ok := raw["traceId"]; ok {
+				_ = json.Unmarshal(v, &traceID)
+			}
+			if traceID != "" {
+				return &AuthError{Message: string(body), TraceID: traceID}
+			}
+		}
 		return &AuthError{Message: string(body)}
 	case http.StatusTooManyRequests:
 		return &RateLimitError{}
@@ -251,9 +262,14 @@ func (c *Client) handleResponse(req *http.Request, resp *http.Response, out any)
 			if v, ok := raw["status"]; ok {
 				_ = json.Unmarshal(v, &statusCode)
 			}
+			var traceID string
+			if v, ok := raw["traceId"]; ok {
+				_ = json.Unmarshal(v, &traceID)
+			}
 			return &APIError{
 				Message:    msg,
 				StatusCode: statusCode,
+				TraceID:    traceID,
 				Raw:        json.RawMessage(body),
 			}
 		}
@@ -342,9 +358,14 @@ func (c *Client) handleResponse(req *http.Request, resp *http.Response, out any)
 					}
 				}
 			}
+			var traceID string
+			if v, ok := raw["traceId"]; ok {
+				_ = json.Unmarshal(v, &traceID)
+			}
 			return &APIError{
 				Message:    msg,
 				StatusCode: code,
+				TraceID:    traceID,
 				Raw:        json.RawMessage(body),
 			}
 		}

@@ -50,9 +50,14 @@ func (e *APIError) Error() string {
 type AuthError struct {
 	// Message 服务端返回的原始错误文本。
 	Message string
+	// TraceID 服务端 traceId（部分接口返回）。
+	TraceID string
 }
 
 func (e *AuthError) Error() string {
+	if e.TraceID != "" {
+		return "crashsight: authentication failed: " + e.Message + " (trace_id=" + e.TraceID + ")"
+	}
 	return "crashsight: authentication failed: " + e.Message
 }
 
